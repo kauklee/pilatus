@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Settings (gear) icon. Tinted white in the app. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M10.08,4.85 L10.35,2.14 L13.65,2.14 L13.92,4.85 L14.53,5.05 L15.13,5.29 L15.70,5.59 L17.81,3.86 L20.14,6.19 L18.41,8.30 L18.71,8.87 L18.95,9.47 L19.15,10.08 L21.86,10.35 L21.86,13.65 L19.15,13.92 L18.95,14.53 L18.71,15.13 L18.41,15.70 L20.14,17.81 L17.81,20.14 L15.70,18.41 L15.13,18.71 L14.53,18.95 L13.92,19.15 L13.65,21.86 L10.35,21.86 L10.08,19.15 L9.47,18.95 L8.87,18.71 L8.30,18.41 L6.19,20.14 L3.86,17.81 L5.59,15.70 L5.29,15.13 L5.05,14.53 L4.85,13.92 L2.14,13.65 L2.14,10.35 L4.85,10.08 L5.05,9.47 L5.29,8.87 L5.59,8.30 L3.86,6.19 L6.19,3.86 L8.30,5.59 L8.87,5.29 L9.47,5.05 Z M8.70,12.00 a3.30,3.30 0 1,0 6.60,0 a3.30,3.30 0 1,0 -6.60,0 Z" />
+</vector>

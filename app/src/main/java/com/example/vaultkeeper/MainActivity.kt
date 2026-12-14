@@ -38,7 +38,7 @@ class MainActivity : FragmentActivity() {
         }
     }
 
-    /** Fingerprint check; on phones with no fingerprint set up, asks for the master key instead. */
+    /** Fingerprint check; on phones with no fingerprint set up, asks for the key instead. */
     fun requireAuth(reason: String, onOk: () -> Unit) {
         if (Biometrics.isAvailable(this)) {
             Biometrics.prompt(this, "Verify your fingerprint", reason) { ok -> if (ok) onOk() }

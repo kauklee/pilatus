@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,6 +24,9 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -35,7 +39,11 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -53,17 +61,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 
-private const val MIN_MASTER_LENGTH = 8
+internal const val MIN_MASTER_LENGTH = 8
 
 // ======================================================================================
 // Root: decides which screen to show
@@ -77,6 +87,7 @@ fun VaultApp(manager: VaultManager, activity: MainActivity) {
         if (manager.status == VaultManager.Status.Unlocked) {
             when (val r = manager.route) {
                 is VaultManager.Route.Categories -> CategoriesScreen(manager)
+                is VaultManager.Route.ChangeKey -> ChangeKeyScreen(manager, auth)
                 is VaultManager.Route.Names -> NamesScreen(manager, r.categoryId, auth)
                 is VaultManager.Route.Editor -> EntryScreen(manager, r.categoryId, r.entryId)
             }
@@ -96,7 +107,7 @@ fun VaultApp(manager: VaultManager, activity: MainActivity) {
 // ======================================================================================
 
 @Composable
-private fun HeaderBar(
+internal fun HeaderBar(
     title: String,
     color: Color,
     onBack: (() -> Unit)? = null,
@@ -124,7 +135,7 @@ private fun HeaderBar(
 }
 
 @Composable
-private fun HeaderAction(label: String, onClick: () -> Unit) {
+internal fun HeaderAction(label: String, onClick: () -> Unit) {
     TextButton(onClick = onClick, colors = ButtonDefaults.textButtonColors(contentColor = Color.White)) {
         Text(label, fontWeight = FontWeight.SemiBold)
     }
@@ -133,7 +144,7 @@ private fun HeaderAction(label: String, onClick: () -> Unit) {
 private fun byName(a: String) = a.lowercase()
 
 // ======================================================================================
-// Unlock: master key, then fingerprint
+// Unlock: key, then fingerprint
 // ======================================================================================
 
 @Composable
@@ -154,7 +165,7 @@ private fun UnlockScreen(manager: VaultManager, activity: MainActivity) {
                 return
             }
             if (master != confirm) {
-                error = "The two master keys do not match."
+                error = "The two keys do not match."
                 return
             }
         }
@@ -166,11 +177,11 @@ private fun UnlockScreen(manager: VaultManager, activity: MainActivity) {
                     manager.createVault(chars)
                     true
                 } else {
-                    manager.checkMaster(chars)
+                    manager.checkKey(chars)
                 }
                 if (!keyOk) {
                     busy = false
-                    error = "Incorrect master key."
+                    error = "Incorrect key."
                     return@launch
                 }
                 if (Biometrics.isAvailable(activity)) {
@@ -182,7 +193,7 @@ private fun UnlockScreen(manager: VaultManager, activity: MainActivity) {
                             manager.finishUnlock()
                         } else {
                             manager.discardPending()
-                            error = "Fingerprint not verified. Enter your master key to try again."
+                            error = "Fingerprint not verified. Enter your key to try again."
                         }
                     }
                 } else {
@@ -215,9 +226,9 @@ private fun UnlockScreen(manager: VaultManager, activity: MainActivity) {
                 Spacer(Modifier.height(8.dp))
                 Text(
                     if (creating) {
-                        "Create a master key. It protects everything you store, and it cannot be recovered if you forget it."
+                        "Create a key. It protects everything you store, and it cannot be recovered if you forget it."
                     } else {
-                        "Enter your master key, then confirm with your fingerprint."
+                        "Enter your key, then confirm with your fingerprint."
                     },
                     textAlign = TextAlign.Center,
                     color = Palette.muted,
@@ -227,7 +238,7 @@ private fun UnlockScreen(manager: VaultManager, activity: MainActivity) {
                 OutlinedTextField(
                     value = master,
                     onValueChange = { master = it },
-                    label = { Text(if (creating) "New master key" else "Master key") },
+                    label = { Text(if (creating) "New Key" else "Key") },
                     singleLine = true,
                     enabled = !busy,
                     visualTransformation = PasswordVisualTransformation(),
@@ -243,7 +254,7 @@ private fun UnlockScreen(manager: VaultManager, activity: MainActivity) {
                     OutlinedTextField(
                         value = confirm,
                         onValueChange = { confirm = it },
-                        label = { Text("Confirm master key") },
+                        label = { Text("Confirm key") },
                         singleLine = true,
                         enabled = !busy,
                         visualTransformation = PasswordVisualTransformation(),
@@ -283,7 +294,7 @@ private fun UnlockScreen(manager: VaultManager, activity: MainActivity) {
             title = { Text("No fingerprint set up") },
             text = {
                 Text(
-                    "This phone has no fingerprint enrolled, so only the master key was checked. " +
+                    "This phone has no fingerprint enrolled, so only the key was checked. " +
                         "Add a fingerprint in your phone's Settings for two-step protection.",
                 )
             },
@@ -308,15 +319,15 @@ private fun MasterGateDialog(manager: VaultManager, gate: VaultManager.MasterGat
 
     AlertDialog(
         onDismissRequest = { if (!busy) manager.masterGate = null },
-        title = { Text("Verify master key") },
+        title = { Text("Verify key") },
         text = {
             Column {
-                Text("${gate.reason}. No fingerprint is set up on this phone, so enter your master key instead.")
+                Text("${gate.reason}. No fingerprint is set up on this phone, so enter your key instead.")
                 Spacer(Modifier.height(12.dp))
                 OutlinedTextField(
                     value = text,
                     onValueChange = { text = it },
-                    label = { Text("Master key") },
+                    label = { Text("Key") },
                     singleLine = true,
                     enabled = !busy,
                     visualTransformation = PasswordVisualTransformation(),
@@ -325,7 +336,7 @@ private fun MasterGateDialog(manager: VaultManager, gate: VaultManager.MasterGat
                 )
                 if (wrong) {
                     Spacer(Modifier.height(8.dp))
-                    Text("Incorrect master key.", color = Palette.danger)
+                    Text("Incorrect key.", color = Palette.danger)
                 }
             }
         },
@@ -336,7 +347,7 @@ private fun MasterGateDialog(manager: VaultManager, gate: VaultManager.MasterGat
                     busy = true
                     wrong = false
                     scope.launch {
-                        val ok = manager.verifyMasterAgain(text.toCharArray())
+                        val ok = manager.verifyKeyAgain(text.toCharArray())
                         busy = false
                         if (ok) {
                             manager.masterGate = null
@@ -355,13 +366,14 @@ private fun MasterGateDialog(manager: VaultManager, gate: VaultManager.MasterGat
 }
 
 // ======================================================================================
-// Main screen: categories, alphabetical, in colour
+// Main screen: categories as coloured squares, alphabetical, 3 per row
 // ======================================================================================
 
 @Composable
 private fun CategoriesScreen(manager: VaultManager) {
     var manage by remember { mutableStateOf(false) }
     var adding by remember { mutableStateOf(false) }
+    var menuOpen by remember { mutableStateOf(false) }
     var info by remember { mutableStateOf<String?>(null) }
     var toDelete by remember { mutableStateOf<Category?>(null) }
 
@@ -369,69 +381,115 @@ private fun CategoriesScreen(manager: VaultManager) {
     val counts = manager.entries.groupingBy { it.categoryId }.eachCount()
 
     Column(Modifier.fillMaxSize().background(Palette.bg)) {
-        HeaderBar("Categories", Palette.primary, actions = {
-            HeaderAction(if (manage) "Done" else "Manage") { manage = !manage }
+        HeaderBar("", Palette.primary, actions = {
+            if (manage) HeaderAction("Done") { manage = false }
+            Box {
+                IconButton(onClick = { menuOpen = true }) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_settings),
+                        contentDescription = "Setting",
+                        tint = Color.White,
+                    )
+                }
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    DropdownMenuItem(
+                        text = { Text("Add category") },
+                        onClick = { menuOpen = false; adding = true },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(if (manage) "Stop managing" else "Manage") },
+                        onClick = { menuOpen = false; manage = !manage },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Backup & import") },
+                        onClick = { menuOpen = false; manager.backupMenuOpen = true },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Change key") },
+                        onClick = { menuOpen = false; manager.route = VaultManager.Route.ChangeKey },
+                    )
+                }
+            }
             HeaderAction("Lock") { manager.lock() }
         })
 
-        LazyColumn(
-            modifier = Modifier.weight(1f).navigationBarsPadding(),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            items(sorted, key = { it.id }) { category ->
-                val n = counts[category.id] ?: 0
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Color(category.color))
-                        .clickable {
-                            if (!manage) {
-                                manager.route = VaultManager.Route.Names(category.id)
-                            } else if (n > 0) {
-                                info = "\"${category.name}\" still has $n ${if (n == 1) "name" else "names"}. " +
-                                    "Delete or move them first."
-                            } else {
-                                toDelete = category
+        if (manage) {
+            Text(
+                "Tap an empty category to delete it. Categories that still have names cannot be deleted.",
+                color = Palette.muted,
+                fontSize = 13.sp,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp),
+            )
+        }
+
+        if (sorted.isEmpty()) {
+            Box(Modifier.weight(1f).fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
+                Text(
+                    "No categories yet. Open Setting and choose Add category.",
+                    color = Palette.muted,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        } else {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(3),
+                modifier = Modifier.weight(1f).navigationBarsPadding(),
+                contentPadding = PaddingValues(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                items(sorted, key = { it.id }) { category ->
+                    val n = counts[category.id] ?: 0
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(1f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color(category.color))
+                            .clickable {
+                                if (!manage) {
+                                    manager.route = VaultManager.Route.Names(category.id)
+                                } else if (n > 0) {
+                                    info = "\"${category.name}\" still has $n ${if (n == 1) "name" else "names"}. " +
+                                        "Delete or move them first."
+                                } else {
+                                    toDelete = category
+                                }
                             }
-                        }
-                        .padding(horizontal = 18.dp, vertical = 20.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(category.name, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                            .padding(8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Text(
+                            category.name,
+                            color = Color.White,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Spacer(Modifier.height(4.dp))
                         Text(
                             "$n ${if (n == 1) "name" else "names"}",
                             color = Color.White.copy(alpha = 0.85f),
+                            fontSize = 12.sp,
+                            maxLines = 1,
                         )
+                        if (manage) {
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                if (n > 0) "In use" else "Delete",
+                                color = Color.White,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(Color.Black.copy(alpha = 0.25f))
+                                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                            )
+                        }
                     }
-                    if (manage) {
-                        Text(
-                            if (n > 0) "In use" else "Delete",
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(Color.Black.copy(alpha = 0.25f))
-                                .padding(horizontal = 12.dp, vertical = 6.dp),
-                        )
-                    } else {
-                        Text("›", color = Color.White, fontSize = 28.sp)
-                    }
-                }
-            }
-            item {
-                OutlinedButton(onClick = { adding = true }, modifier = Modifier.fillMaxWidth().height(54.dp)) {
-                    Text("+ Add category", fontWeight = FontWeight.Bold)
-                }
-            }
-            item {
-                OutlinedButton(
-                    onClick = { manager.backupMenuOpen = true },
-                    modifier = Modifier.fillMaxWidth().height(54.dp),
-                ) {
-                    Text("Backup & import", fontWeight = FontWeight.Bold)
                 }
             }
         }

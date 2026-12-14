@@ -121,7 +121,7 @@ fun BackupFlow(manager: VaultManager, activity: MainActivity) {
                             ?: throw IOException("Cannot open the file.")
                         out.use { it.write(bytes) }
                     }
-                    "Backup saved. It is encrypted with AES-256 and can only be opened with your master key " +
+                    "Backup saved. It is encrypted with AES-256 and can only be opened with your key " +
                         "(the one you use now). Restore it with \"Import encrypted backup\"."
                 } catch (e: Exception) {
                     "Could not save the backup. Please try again."
@@ -267,14 +267,14 @@ private fun BackupKeyDialog(
         text = {
             Column {
                 Text(
-                    "Enter the master key this backup was made with. It can differ from your current one. " +
+                    "Enter the key this backup was made with. It can differ from your current one. " +
                         "Names already in this vault are kept, and nothing is overwritten.",
                 )
                 Spacer(Modifier.height(12.dp))
                 OutlinedTextField(
                     value = text,
                     onValueChange = { text = it },
-                    label = { Text("Backup's master key") },
+                    label = { Text("Backup's key") },
                     singleLine = true,
                     enabled = !busy,
                     visualTransformation = PasswordVisualTransformation(),
@@ -283,7 +283,7 @@ private fun BackupKeyDialog(
                 )
                 if (wrong) {
                     Spacer(Modifier.height(8.dp))
-                    Text("Incorrect master key for this backup.", color = Palette.danger)
+                    Text("Incorrect key for this backup.", color = Palette.danger)
                 }
             }
         },
