@@ -41,7 +41,7 @@ import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
@@ -89,7 +89,7 @@ fun VaultApp(manager: VaultManager, activity: MainActivity) {
                 is VaultManager.Route.Categories -> CategoriesScreen(manager)
                 is VaultManager.Route.ChangeKey -> ChangeKeyScreen(manager, auth)
                 is VaultManager.Route.Names -> NamesScreen(manager, r.categoryId, auth)
-                is VaultManager.Route.Editor -> EntryScreen(manager, r.categoryId, r.entryId)
+                is VaultManager.Route.Editor -> EntryScreen(manager, r.categoryId, r.entryId, r.readOnly)
             }
         } else {
             UnlockScreen(manager, activity)
@@ -121,7 +121,17 @@ internal fun HeaderBar(
             .padding(horizontal = 8.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (onBack != null) HeaderAction("‹ Back", onBack) else Spacer(Modifier.width(8.dp))
+        if (onBack != null) {
+            IconButton(onClick = onBack) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_back),
+                    contentDescription = "Back",
+                    tint = Color.White,
+                )
+            }
+        } else {
+            Spacer(Modifier.width(8.dp))
+        }
         Text(
             title,
             color = Color.White,
@@ -144,7 +154,7 @@ internal fun HeaderAction(label: String, onClick: () -> Unit) {
 private fun byName(a: String) = a.lowercase()
 
 // ======================================================================================
-// Unlock: key, then fingerprint
+// Unlock: master key, then fingerprint
 // ======================================================================================
 
 @Composable
@@ -165,7 +175,7 @@ private fun UnlockScreen(manager: VaultManager, activity: MainActivity) {
                 return
             }
             if (master != confirm) {
-                error = "The two keys do not match."
+                error = "The two master keys do not match."
                 return
             }
         }
@@ -177,11 +187,11 @@ private fun UnlockScreen(manager: VaultManager, activity: MainActivity) {
                     manager.createVault(chars)
                     true
                 } else {
-                    manager.checkKey(chars)
+                    manager.checkMaster(chars)
                 }
                 if (!keyOk) {
                     busy = false
-                    error = "Incorrect key."
+                    error = "Incorrect master key."
                     return@launch
                 }
                 if (Biometrics.isAvailable(activity)) {
@@ -193,7 +203,7 @@ private fun UnlockScreen(manager: VaultManager, activity: MainActivity) {
                             manager.finishUnlock()
                         } else {
                             manager.discardPending()
-                            error = "Fingerprint not verified. Enter your key to try again."
+                            error = "Fingerprint not verified. Enter your master key to try again."
                         }
                     }
                 } else {
@@ -226,9 +236,9 @@ private fun UnlockScreen(manager: VaultManager, activity: MainActivity) {
                 Spacer(Modifier.height(8.dp))
                 Text(
                     if (creating) {
-                        "Create a key. It protects everything you store, and it cannot be recovered if you forget it."
+                        "Create a master key. It protects everything you store, and it cannot be recovered if you forget it."
                     } else {
-                        "Enter your key, then confirm with your fingerprint."
+                        "Enter your master key, then confirm with your fingerprint."
                     },
                     textAlign = TextAlign.Center,
                     color = Palette.muted,
@@ -238,7 +248,7 @@ private fun UnlockScreen(manager: VaultManager, activity: MainActivity) {
                 OutlinedTextField(
                     value = master,
                     onValueChange = { master = it },
-                    label = { Text(if (creating) "New Key" else "Key") },
+                    label = { Text(if (creating) "New master key" else "Master key") },
                     singleLine = true,
                     enabled = !busy,
                     visualTransformation = PasswordVisualTransformation(),
@@ -254,7 +264,7 @@ private fun UnlockScreen(manager: VaultManager, activity: MainActivity) {
                     OutlinedTextField(
                         value = confirm,
                         onValueChange = { confirm = it },
-                        label = { Text("Confirm key") },
+                        label = { Text("Confirm master key") },
                         singleLine = true,
                         enabled = !busy,
                         visualTransformation = PasswordVisualTransformation(),
@@ -294,7 +304,7 @@ private fun UnlockScreen(manager: VaultManager, activity: MainActivity) {
             title = { Text("No fingerprint set up") },
             text = {
                 Text(
-                    "This phone has no fingerprint enrolled, so only the key was checked. " +
+                    "This phone has no fingerprint enrolled, so only the master key was checked. " +
                         "Add a fingerprint in your phone's Settings for two-step protection.",
                 )
             },
@@ -319,15 +329,15 @@ private fun MasterGateDialog(manager: VaultManager, gate: VaultManager.MasterGat
 
     AlertDialog(
         onDismissRequest = { if (!busy) manager.masterGate = null },
-        title = { Text("Verify key") },
+        title = { Text("Verify master key") },
         text = {
             Column {
-                Text("${gate.reason}. No fingerprint is set up on this phone, so enter your key instead.")
+                Text("${gate.reason}. No fingerprint is set up on this phone, so enter your master key instead.")
                 Spacer(Modifier.height(12.dp))
                 OutlinedTextField(
                     value = text,
                     onValueChange = { text = it },
-                    label = { Text("Key") },
+                    label = { Text("Master key") },
                     singleLine = true,
                     enabled = !busy,
                     visualTransformation = PasswordVisualTransformation(),
@@ -336,7 +346,7 @@ private fun MasterGateDialog(manager: VaultManager, gate: VaultManager.MasterGat
                 )
                 if (wrong) {
                     Spacer(Modifier.height(8.dp))
-                    Text("Incorrect key.", color = Palette.danger)
+                    Text("Incorrect master key.", color = Palette.danger)
                 }
             }
         },
@@ -347,7 +357,7 @@ private fun MasterGateDialog(manager: VaultManager, gate: VaultManager.MasterGat
                     busy = true
                     wrong = false
                     scope.launch {
-                        val ok = manager.verifyKeyAgain(text.toCharArray())
+                        val ok = manager.verifyMasterAgain(text.toCharArray())
                         busy = false
                         if (ok) {
                             manager.masterGate = null
@@ -393,11 +403,11 @@ private fun CategoriesScreen(manager: VaultManager) {
                 }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                     DropdownMenuItem(
-                        text = { Text("Add category") },
+                        text = { Text("Add group") },
                         onClick = { menuOpen = false; adding = true },
                     )
                     DropdownMenuItem(
-                        text = { Text(if (manage) "Stop managing" else "Manage") },
+                        text = { Text(if (manage) "Stop deleting" else "Delete Group") },
                         onClick = { menuOpen = false; manage = !manage },
                     )
                     DropdownMenuItem(
@@ -405,7 +415,7 @@ private fun CategoriesScreen(manager: VaultManager) {
                         onClick = { menuOpen = false; manager.backupMenuOpen = true },
                     )
                     DropdownMenuItem(
-                        text = { Text("Change key") },
+                        text = { Text("Change master key") },
                         onClick = { menuOpen = false; manager.route = VaultManager.Route.ChangeKey },
                     )
                 }
@@ -415,7 +425,7 @@ private fun CategoriesScreen(manager: VaultManager) {
 
         if (manage) {
             Text(
-                "Tap an empty category to delete it. Categories that still have names cannot be deleted.",
+                "Tap an empty group to delete it. Groups that still have entries cannot be deleted.",
                 color = Palette.muted,
                 fontSize = 13.sp,
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp),
@@ -425,7 +435,7 @@ private fun CategoriesScreen(manager: VaultManager) {
         if (sorted.isEmpty()) {
             Box(Modifier.weight(1f).fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
                 Text(
-                    "No categories yet. Open Setting and choose Add category.",
+                    "No groups yet. Open Setting and choose Add group.",
                     color = Palette.muted,
                     textAlign = TextAlign.Center,
                 )
@@ -450,7 +460,7 @@ private fun CategoriesScreen(manager: VaultManager) {
                                 if (!manage) {
                                     manager.route = VaultManager.Route.Names(category.id)
                                 } else if (n > 0) {
-                                    info = "\"${category.name}\" still has $n ${if (n == 1) "name" else "names"}. " +
+                                    info = "\"${category.name}\" still has $n ${if (n == 1) "entry" else "entries"}. " +
                                         "Delete or move them first."
                                 } else {
                                     toDelete = category
@@ -471,7 +481,7 @@ private fun CategoriesScreen(manager: VaultManager) {
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            "$n ${if (n == 1) "name" else "names"}",
+                            "$n ${if (n == 1) "entry" else "entries"}",
                             color = Color.White.copy(alpha = 0.85f),
                             fontSize = 12.sp,
                             maxLines = 1,
@@ -509,7 +519,7 @@ private fun CategoriesScreen(manager: VaultManager) {
     toDelete?.let { category ->
         AlertDialog(
             onDismissRequest = { toDelete = null },
-            title = { Text("Delete category") },
+            title = { Text("Delete group") },
             text = { Text("Delete \"${category.name}\"?") },
             confirmButton = {
                 TextButton(onClick = {
@@ -540,13 +550,13 @@ private fun AddCategoryDialog(onDismiss: () -> Unit, onAdd: (String, Int) -> Str
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("New category") },
+        title = { Text("New group") },
         text = {
             Column {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { if (it.length <= 30) name = it },
-                    label = { Text("Category name") },
+                    label = { Text("Group name") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -609,7 +619,7 @@ private fun NamesScreen(manager: VaultManager, categoryId: String, auth: (String
     Box(Modifier.fillMaxSize().background(Palette.bg)) {
         Column(Modifier.fillMaxSize()) {
             HeaderBar(
-                title = if (selecting) "${chosen.size} selected" else category?.name ?: "Names",
+                title = if (selecting) "${chosen.size} selected" else category?.name ?: "Entries",
                 color = color,
                 onBack = { if (selecting) selected = emptySet() else back() },
                 actions = {
@@ -631,7 +641,7 @@ private fun NamesScreen(manager: VaultManager, categoryId: String, auth: (String
                 if (names.isEmpty()) {
                     item {
                         Text(
-                            "Nothing saved in this category yet.",
+                            "Nothing saved in this group yet.",
                             color = Palette.muted,
                             textAlign = TextAlign.Center,
                             modifier = Modifier.fillMaxWidth().padding(top = 40.dp),
@@ -647,17 +657,17 @@ private fun NamesScreen(manager: VaultManager, categoryId: String, auth: (String
                             .background(if (isChosen) color.copy(alpha = 0.12f).compositeOver(Color.White) else Color.White)
                             .border(1.dp, if (isChosen) color else Palette.border, RoundedCornerShape(12.dp))
                             .clickable {
-                                // Once something is ticked, tapping a name ticks it too.
-                                // Otherwise it opens the name, after the fingerprint check.
+                                // Once something is ticked, tapping a row ticks it too.
+                                // Otherwise it opens the entry for viewing only, after the fingerprint check.
                                 if (selecting) {
                                     toggle(entry.id)
                                 } else {
                                     auth("Verify to view \"${entry.name}\"") {
-                                        manager.route = VaultManager.Route.Editor(categoryId, entry.id)
+                                        manager.route = VaultManager.Route.Editor(categoryId, entry.id, readOnly = true)
                                     }
                                 }
                             }
-                            .padding(start = 4.dp, end = 16.dp, top = 4.dp, bottom = 4.dp),
+                            .padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Checkbox(
@@ -672,7 +682,28 @@ private fun NamesScreen(manager: VaultManager, categoryId: String, auth: (String
                             maxLines = 1,
                             modifier = Modifier.weight(1f),
                         )
-                        Text("🔒", fontSize = 14.sp)
+                        IconButton(onClick = {
+                            if (selecting) toggle(entry.id) else auth("Verify to view \"${entry.name}\"") {
+                                manager.route = VaultManager.Route.Editor(categoryId, entry.id, readOnly = true)
+                            }
+                        }) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_eye),
+                                contentDescription = "View",
+                                tint = color,
+                            )
+                        }
+                        IconButton(onClick = {
+                            if (selecting) toggle(entry.id) else auth("Verify to edit \"${entry.name}\"") {
+                                manager.route = VaultManager.Route.Editor(categoryId, entry.id, readOnly = false)
+                            }
+                        }) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_pen),
+                                contentDescription = "Edit",
+                                tint = color,
+                            )
+                        }
                     }
                 }
             }
@@ -691,7 +722,7 @@ private fun NamesScreen(manager: VaultManager, categoryId: String, auth: (String
                 OutlinedButton(
                     onClick = { choosingCategory = true },
                     modifier = Modifier.weight(1f).height(50.dp),
-                ) { Text("Change category", fontWeight = FontWeight.Bold) }
+                ) { Text("Change group", fontWeight = FontWeight.Bold) }
                 Button(
                     onClick = { confirmDelete = true },
                     colors = ButtonDefaults.buttonColors(containerColor = Palette.danger),
@@ -699,13 +730,17 @@ private fun NamesScreen(manager: VaultManager, categoryId: String, auth: (String
                 ) { Text("Delete ${chosen.size}", fontWeight = FontWeight.Bold) }
             }
         } else {
-            ExtendedFloatingActionButton(
+            FloatingActionButton(
                 onClick = { manager.route = VaultManager.Route.Editor(categoryId, null) },
                 containerColor = color,
                 contentColor = Color.White,
-                modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(20.dp),
+                modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(20.dp).size(72.dp),
             ) {
-                Text("+ Add name", fontWeight = FontWeight.Bold)
+                Icon(
+                    painter = painterResource(R.drawable.ic_add),
+                    contentDescription = "Add entry",
+                    modifier = Modifier.size(44.dp),
+                )
             }
         }
     }
@@ -714,7 +749,7 @@ private fun NamesScreen(manager: VaultManager, categoryId: String, auth: (String
         val n = chosen.size
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            title = { Text(if (n == 1) "Delete 1 name?" else "Delete $n names?") },
+            title = { Text(if (n == 1) "Delete 1 entry?" else "Delete $n entries?") },
             text = { Text("They will be removed for good, with everything stored in them. This cannot be undone.") },
             confirmButton = {
                 TextButton(onClick = {
@@ -736,10 +771,10 @@ private fun NamesScreen(manager: VaultManager, categoryId: String, auth: (String
         val n = chosen.size
         AlertDialog(
             onDismissRequest = { choosingCategory = false },
-            title = { Text(if (n == 1) "Move 1 name to…" else "Move $n names to…") },
+            title = { Text(if (n == 1) "Move 1 entry to…" else "Move $n entries to…") },
             text = {
                 if (others.isEmpty()) {
-                    Text("There is no other category yet. Add one on the main screen first.")
+                    Text("There is no other group yet. Open Setting on the main screen and add one first.")
                 } else {
                     Column(
                         Modifier.verticalScroll(rememberScrollState()),
@@ -784,12 +819,12 @@ private fun NamesScreen(manager: VaultManager, categoryId: String, auth: (String
 }
 
 // ======================================================================================
-// One name: view, edit, save, delete
+// One entry: view (read-only), edit, save, delete
 // ======================================================================================
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun EntryScreen(manager: VaultManager, categoryId: String, entryId: String?) {
+private fun EntryScreen(manager: VaultManager, categoryId: String, entryId: String?, readOnly: Boolean) {
     val existing = remember(entryId) { manager.entries.find { it.id == entryId } }
 
     var name by remember { mutableStateOf(existing?.name ?: "") }
@@ -820,7 +855,7 @@ private fun EntryScreen(manager: VaultManager, categoryId: String, entryId: Stri
     fun save() {
         val trimmed = name.trim()
         if (trimmed.isEmpty()) {
-            error = "Enter a name for this login."
+            error = "Fill in the Entry field."
             return
         }
         try {
@@ -843,7 +878,11 @@ private fun EntryScreen(manager: VaultManager, categoryId: String, entryId: Stri
     }
 
     Column(Modifier.fillMaxSize().background(Palette.bg)) {
-        HeaderBar(if (existing != null) "Edit name" else "New name", color, onBack = { back() })
+        HeaderBar(
+            if (readOnly) "View entry" else if (existing != null) "Edit entry" else "New entry",
+            color,
+            onBack = { back() },
+        )
 
         Column(
             Modifier
@@ -856,8 +895,9 @@ private fun EntryScreen(manager: VaultManager, categoryId: String, entryId: Stri
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it; error = "" },
-                label = { Text("Name") },
+                label = { Text("Entry") },
                 singleLine = true,
+                readOnly = readOnly,
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(12.dp))
@@ -866,6 +906,7 @@ private fun EntryScreen(manager: VaultManager, categoryId: String, entryId: Stri
                 onValueChange = { loginName = it },
                 label = { Text("Login name") },
                 singleLine = true,
+                readOnly = readOnly,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -875,6 +916,7 @@ private fun EntryScreen(manager: VaultManager, categoryId: String, entryId: Stri
                 onValueChange = { password = it },
                 label = { Text("Password") },
                 singleLine = true,
+                readOnly = readOnly,
                 visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                 trailingIcon = {
@@ -883,12 +925,62 @@ private fun EntryScreen(manager: VaultManager, categoryId: String, entryId: Stri
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            SectionLabel("Category")
+            if (!readOnly || notes.isNotEmpty()) {
+                SectionLabel("Notes (key / value)")
+            }
+            for (i in notes.indices) {
+                val note = notes[i]
+                key(note.id) {
+                    Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(
+                            value = note.key,
+                            onValueChange = { notes[i] = note.copy(key = it) },
+                            label = { Text("Key") },
+                            singleLine = true,
+                            readOnly = readOnly,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        OutlinedTextField(
+                            value = note.value,
+                            onValueChange = { notes[i] = note.copy(value = it) },
+                            label = { Text("Value") },
+                            singleLine = true,
+                            readOnly = readOnly,
+                            modifier = Modifier.weight(1.3f),
+                        )
+                        if (!readOnly) {
+                            TextButton(onClick = { notes.removeAt(i) }) { Text("✕", color = Palette.danger) }
+                        }
+                    }
+                }
+            }
+            if (!readOnly) {
+                TextButton(onClick = { notes.add(KeyValue(newId(), "", "")) }) {
+                    Text("+ Add note", color = color, fontWeight = FontWeight.Bold)
+                }
+            }
+
+            if (!readOnly || paragraph.isNotBlank()) {
+                SectionLabel("Additional Notes")
+                OutlinedTextField(
+                    value = paragraph,
+                    onValueChange = { paragraph = it },
+                    label = { Text("Anything else worth remembering") },
+                    minLines = if (readOnly) 1 else 5,
+                    readOnly = readOnly,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+
+            // The group is the last section. When only viewing, just the entry's own group is shown.
+            SectionLabel("Group")
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 for (c in manager.categories.sortedBy { byName(it.name) }) {
+                    if (readOnly && c.id != catId) continue
                     val chipColor = Color(c.color)
                     val selected = c.id == catId
                     Text(
@@ -899,67 +991,32 @@ private fun EntryScreen(manager: VaultManager, categoryId: String, entryId: Stri
                             .clip(RoundedCornerShape(18.dp))
                             .background(if (selected) chipColor else Color.Transparent)
                             .border(2.dp, chipColor, RoundedCornerShape(18.dp))
-                            .clickable { catId = c.id }
+                            .then(if (readOnly) Modifier else Modifier.clickable { catId = c.id })
                             .padding(horizontal = 14.dp, vertical = 7.dp),
                     )
                 }
             }
 
-            SectionLabel("Notes (key / value)")
-            for (i in notes.indices) {
-                val note = notes[i]
-                key(note.id) {
-                    Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedTextField(
-                            value = note.key,
-                            onValueChange = { notes[i] = note.copy(key = it) },
-                            label = { Text("Key") },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        OutlinedTextField(
-                            value = note.value,
-                            onValueChange = { notes[i] = note.copy(value = it) },
-                            label = { Text("Value") },
-                            singleLine = true,
-                            modifier = Modifier.weight(1.3f),
-                        )
-                        TextButton(onClick = { notes.removeAt(i) }) { Text("✕", color = Palette.danger) }
-                    }
+            if (!readOnly) {
+                if (error.isNotEmpty()) {
+                    Spacer(Modifier.height(12.dp))
+                    Text(error, color = Palette.danger)
                 }
-            }
-            TextButton(onClick = { notes.add(KeyValue(newId(), "", "")) }) {
-                Text("+ Add note", color = color, fontWeight = FontWeight.Bold)
-            }
 
-            SectionLabel("Paragraph notes")
-            OutlinedTextField(
-                value = paragraph,
-                onValueChange = { paragraph = it },
-                label = { Text("Anything else worth remembering") },
-                minLines = 5,
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            if (error.isNotEmpty()) {
-                Spacer(Modifier.height(12.dp))
-                Text(error, color = Palette.danger)
-            }
-
-            Spacer(Modifier.height(24.dp))
-            Button(
-                onClick = { save() },
-                colors = ButtonDefaults.buttonColors(containerColor = color),
-                modifier = Modifier.fillMaxWidth().height(52.dp),
-            ) { Text("Save", fontSize = 16.sp, fontWeight = FontWeight.Bold) }
-
-            if (existing != null) {
-                Spacer(Modifier.height(12.dp))
-                OutlinedButton(
-                    onClick = { confirmDelete = true },
+                Spacer(Modifier.height(24.dp))
+                Button(
+                    onClick = { save() },
+                    colors = ButtonDefaults.buttonColors(containerColor = color),
                     modifier = Modifier.fillMaxWidth().height(52.dp),
-                ) { Text("Delete", color = Palette.danger, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+                ) { Text("Save", fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+
+                if (existing != null) {
+                    Spacer(Modifier.height(12.dp))
+                    OutlinedButton(
+                        onClick = { confirmDelete = true },
+                        modifier = Modifier.fillMaxWidth().height(52.dp),
+                    ) { Text("Delete", color = Palette.danger, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+                }
             }
         }
     }
@@ -982,7 +1039,7 @@ private fun EntryScreen(manager: VaultManager, categoryId: String, entryId: Stri
     if (confirmDelete && existing != null) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            title = { Text("Delete this name?") },
+            title = { Text("Delete this entry?") },
             text = { Text("\"${existing.name}\" and everything stored with it will be removed.") },
             confirmButton = {
                 TextButton(onClick = {

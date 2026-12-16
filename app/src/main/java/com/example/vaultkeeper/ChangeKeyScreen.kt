@@ -36,11 +36,11 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 
 /**
- * Change the key. Three checks must pass:
- *   1. the current key,
- *   2. the six-digit code 
+ * Change the master key. Three checks must pass:
+ *   1. the current master key,
+ *   2. the six-digit code for this month (YYYYMM, e.g. 202612),
  *   3. the fingerprint.
- * Then the whole vault is re-encrypted under the new key.
+ * Then the whole vault is re-encrypted under the new master key.
  */
 @Composable
 internal fun ChangeKeyScreen(manager: VaultManager, auth: (String, () -> Unit) -> Unit) {
@@ -70,25 +70,25 @@ internal fun ChangeKeyScreen(manager: VaultManager, auth: (String, () -> Unit) -
         }
         busy = true
         scope.launch {
-            // 1. Current key.
+            // 1. Current master key.
             val keyOk = try {
-                manager.verifyKeyAgain(current.toCharArray())
+                manager.verifyMasterAgain(current.toCharArray())
             } catch (e: Exception) {
                 false
             }
             if (!keyOk) {
                 busy = false
-                error = "The current key is not correct."
+                error = "The current master key is not correct."
                 return@launch
             }
             busy = false
 
-            // 3. Fingerprint (or the key again on a phone with no fingerprint set up).
-            auth("Verify to change your key") {
+            // 3. Fingerprint (or the master key again on a phone with no fingerprint set up).
+            auth("Verify to change your master key") {
                 busy = true
                 scope.launch {
                     val changed = try {
-                        manager.changeKey(newKey.toCharArray())
+                        manager.changeMasterKey(newKey.toCharArray())
                     } catch (e: Exception) {
                         false
                     }
@@ -100,7 +100,7 @@ internal fun ChangeKeyScreen(manager: VaultManager, auth: (String, () -> Unit) -
                         confirm = ""
                         done = true
                     } else {
-                        error = "The key could not be changed. Your old key still works."
+                        error = "The master key could not be changed. Your old master key still works."
                     }
                 }
             }
@@ -108,7 +108,7 @@ internal fun ChangeKeyScreen(manager: VaultManager, auth: (String, () -> Unit) -
     }
 
     Column(Modifier.fillMaxSize().background(Palette.bg)) {
-        HeaderBar("Change key", Palette.primary, onBack = if (busy) null else ({ leave() }))
+        HeaderBar("Change master key", Palette.primary, onBack = if (busy) null else ({ leave() }))
 
         Column(
             Modifier
@@ -119,11 +119,18 @@ internal fun ChangeKeyScreen(manager: VaultManager, auth: (String, () -> Unit) -
                 .verticalScroll(rememberScrollState())
                 .padding(20.dp),
         ) {
+            Text(
+                "Enter your current master key and this month's six-digit code (the year and month as " +
+                    "numbers, YYYYMM), then choose a new master key. You will be asked for your fingerprint " +
+                    "before it is changed.",
+                color = Palette.muted,
+            )
+            Spacer(Modifier.height(16.dp))
 
             OutlinedTextField(
                 value = current,
                 onValueChange = { current = it },
-                label = { Text("Current key") },
+                label = { Text("Current master key") },
                 singleLine = true,
                 enabled = !busy,
                 visualTransformation = PasswordVisualTransformation(),
@@ -134,7 +141,7 @@ internal fun ChangeKeyScreen(manager: VaultManager, auth: (String, () -> Unit) -
             OutlinedTextField(
                 value = code,
                 onValueChange = { v -> if (v.length <= 6 && v.all { it in '0'..'9' }) code = v },
-                label = { Text("Six-digit text code") },
+                label = { Text("Six-digit code (YYYYMM)") },
                 singleLine = true,
                 enabled = !busy,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
@@ -145,7 +152,7 @@ internal fun ChangeKeyScreen(manager: VaultManager, auth: (String, () -> Unit) -
             OutlinedTextField(
                 value = newKey,
                 onValueChange = { newKey = it },
-                label = { Text("New key") },
+                label = { Text("New master key") },
                 supportingText = { Text("At least $MIN_MASTER_LENGTH characters") },
                 singleLine = true,
                 enabled = !busy,
@@ -157,7 +164,7 @@ internal fun ChangeKeyScreen(manager: VaultManager, auth: (String, () -> Unit) -
             OutlinedTextField(
                 value = confirm,
                 onValueChange = { confirm = it },
-                label = { Text("Confirm new key") },
+                label = { Text("Confirm new master key") },
                 singleLine = true,
                 enabled = !busy,
                 visualTransformation = PasswordVisualTransformation(),
@@ -188,11 +195,11 @@ internal fun ChangeKeyScreen(manager: VaultManager, auth: (String, () -> Unit) -
     if (done) {
         AlertDialog(
             onDismissRequest = {},
-            title = { Text("Key changed") },
+            title = { Text("Master key changed") },
             text = {
                 Text(
-                    "Use your new key from now on. Backups you exported earlier still need the " +
-                        "key they were made with; export a new backup to use the new one.",
+                    "Use your new master key from now on. Backups you exported earlier still need the " +
+                        "master key they were made with; export a new backup to use the new one.",
                 )
             },
             confirmButton = {

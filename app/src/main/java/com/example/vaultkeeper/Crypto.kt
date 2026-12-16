@@ -9,7 +9,7 @@ import javax.crypto.spec.PBEKeySpec
 import javax.crypto.spec.SecretKeySpec
 
 /**
- * AES-256-GCM encryption with a key derived from the key (PBKDF2-HMAC-SHA256).
+ * AES-256-GCM encryption with a key derived from the master key (PBKDF2-HMAC-SHA256).
  * Uses only the standard Java crypto classes that ship with Android.
  */
 object Crypto {
@@ -30,9 +30,9 @@ object Crypto {
 
     fun randomBytes(count: Int): ByteArray = ByteArray(count).also { random.nextBytes(it) }
 
-    /** key -> 256-bit AES key. Slow on purpose; call off the main thread. */
-    fun deriveKey(mkey: CharArray, salt: ByteArray, iterations: Int): ByteArray {
-        val spec = PBEKeySpec(mkey, salt, iterations, KEY_BITS)
+    /** Master key -> 256-bit AES key. Slow on purpose; call off the main thread. */
+    fun deriveKey(master: CharArray, salt: ByteArray, iterations: Int): ByteArray {
+        val spec = PBEKeySpec(master, salt, iterations, KEY_BITS)
         try {
             return SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
         } finally {

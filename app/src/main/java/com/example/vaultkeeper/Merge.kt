@@ -60,7 +60,7 @@ object VaultMerge {
         categoryId: String,
         now: Long,
     ): MergeResult {
-        require(categories.any { it.id == categoryId }) { "Unknown category." }
+        require(categories.any { it.id == categoryId }) { "Unknown group." }
 
         fun keyOf(name: String, login: String) = name.trim().lowercase() + "\u0000" + login.trim().lowercase()
         val seen = entries.filter { it.categoryId == categoryId }.map { keyOf(it.name, it.loginName) }.toHashSet()

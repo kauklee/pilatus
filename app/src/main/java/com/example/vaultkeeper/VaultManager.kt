@@ -23,10 +23,10 @@ class VaultManager(private val file: File) {
         data object Categories : Route
         data object ChangeKey : Route
         data class Names(val categoryId: String) : Route
-        data class Editor(val categoryId: String, val entryId: String?) : Route
+        data class Editor(val categoryId: String, val entryId: String?, val readOnly: Boolean = false) : Route
     }
 
-    /** Asks for the key instead of the fingerprint on phones with no fingerprint set up. */
+    /** Asks for the master key instead of the fingerprint on phones with no fingerprint set up. */
     class MasterGate(val reason: String, val onOk: () -> Unit)
 
     /** The encrypted vault exactly as it is written to the file (and to an exported backup). */
@@ -49,17 +49,17 @@ class VaultManager(private val file: File) {
     private var stored: StoredVault? = null
     private var activeKey: ByteArray? = null
 
-    // Key accepted, waiting for the fingerprint.
+    // Master key accepted, waiting for the fingerprint.
     private var pendingKey: ByteArray? = null
     private var pendingData: VaultData? = null
 
     // ---- Unlocking -------------------------------------------------------------------------
 
     /** First run: create the vault with the default categories. The user still has to pass the fingerprint. */
-    suspend fun createVault(mkey: CharArray) {
+    suspend fun createVault(master: CharArray) {
         val salt = Crypto.randomBytes(16)
-        val key = withContext(Dispatchers.Default) { Crypto.deriveKey(mkey, salt, Crypto.ITERATIONS) }
-        mkey.fill('\u0000')
+        val key = withContext(Dispatchers.Default) { Crypto.deriveKey(master, salt, Crypto.ITERATIONS) }
+        master.fill('\u0000')
 
         val data = VaultData(DEFAULT_CATEGORIES.map { (name, color) -> Category(newId(), name, color) }, emptyList())
         val sealed = Crypto.seal(key, VaultJson.encode(data))
@@ -72,11 +72,11 @@ class VaultManager(private val file: File) {
         status = Status.Locked // the vault now exists, so never offer "create" again
     }
 
-    /** Step 1 of unlocking: is the key right? (A wrong key fails the GCM check.) */
-    suspend fun checkKey(mkey: CharArray): Boolean {
+    /** Step 1 of unlocking: is the master key right? (A wrong key fails the GCM check.) */
+    suspend fun checkMaster(master: CharArray): Boolean {
         return try {
             val s = readFile()
-            val key = withContext(Dispatchers.Default) { Crypto.deriveKey(mkey, s.salt, s.iter) }
+            val key = withContext(Dispatchers.Default) { Crypto.deriveKey(master, s.salt, s.iter) }
             val data = VaultJson.decode(Crypto.open(key, s.nonce, s.data))
             stored = s
             pendingKey = key
@@ -85,7 +85,7 @@ class VaultManager(private val file: File) {
         } catch (e: Exception) {
             false
         } finally {
-            mkey.fill('\u0000')
+            master.fill('\u0000')
         }
     }
 
@@ -121,50 +121,49 @@ class VaultManager(private val file: File) {
     }
 
     /** Used instead of the fingerprint on phones that have none set up. */
-    suspend fun verifyKeyAgain(mkey: CharArray): Boolean {
+    suspend fun verifyMasterAgain(master: CharArray): Boolean {
         val s = stored
         val key = activeKey
         if (s == null || key == null) return false
-        val candidate = withContext(Dispatchers.Default) { Crypto.deriveKey(mkey, s.salt, s.iter) }
-        mkey.fill('\u0000')
+        val candidate = withContext(Dispatchers.Default) { Crypto.deriveKey(master, s.salt, s.iter) }
+        master.fill('\u0000')
         val same = Crypto.sameKey(candidate, key)
         candidate.fill(0)
         return same
     }
 
     /**
-     * Re-encrypts the whole vault under a new key (new random salt, new AES-256 key).
-     * The caller must already have checked the current key, the date code and the
+     * Re-encrypts the whole vault under a new master key (new random salt, new AES-256 key).
+     * The caller must already have checked the current master key, the date code and the
      * fingerprint. Returns false if the vault was locked meanwhile or the file could not be
-     * written; in that case the old key keeps working.
+     * written; in that case the old master key keeps working.
      */
-    suspend fun changeKey(newKey: CharArray): Boolean {
+    suspend fun changeMasterKey(newMaster: CharArray): Boolean {
         val oldKey = activeKey
         val s = stored
         if (oldKey == null || s == null) {
-            newKey.fill('\u0000')
+            newMaster.fill('\u0000')
             return false
         }
         val salt = Crypto.randomBytes(16)
-        val derivedKey = withContext(Dispatchers.Default) { Crypto.deriveKey(newKey, salt, Crypto.ITERATIONS) }
-
-        newKey.fill('\u0000')
+        val newKey = withContext(Dispatchers.Default) { Crypto.deriveKey(newMaster, salt, Crypto.ITERATIONS) }
+        newMaster.fill('\u0000')
 
         // The user may have locked the app while the key was being derived.
         if (activeKey !== oldKey) {
-            derivedKey.fill(0)
+            newKey.fill(0)
             return false
         }
         return try {
-            val sealed = Crypto.seal(derivedKey, VaultJson.encode(VaultData(categories, entries)))
+            val sealed = Crypto.seal(newKey, VaultJson.encode(VaultData(categories, entries)))
             val updated = StoredVault(Crypto.ITERATIONS, salt, sealed.nonce, sealed.data)
             writeFile(updated)
             stored = updated
-            activeKey = derivedKey
+            activeKey = newKey
             oldKey.fill(0)
             true
         } catch (e: Exception) {
-            derivedKey.fill(0)
+            newKey.fill(0)
             false
         }
     }
@@ -174,15 +173,15 @@ class VaultManager(private val file: File) {
     /** Returns an error message, or null on success. */
     fun addCategory(name: String, color: Int): String? {
         val n = name.trim()
-        if (n.isEmpty()) return "Enter a category name."
-        if (categories.any { it.name.equals(n, ignoreCase = true) }) return "That category already exists."
+        if (n.isEmpty()) return "Enter a group name."
+        if (categories.any { it.name.equals(n, ignoreCase = true) }) return "That group already exists."
         commit(categories + Category(newId(), n, color), entries)
         return null
     }
 
     /** A category can only be deleted when no names belong to it. */
     fun deleteCategory(id: String): String? {
-        if (entries.any { it.categoryId == id }) return "This category still has names. Delete or move them first."
+        if (entries.any { it.categoryId == id }) return "This group still has entries. Delete or move them first."
         commit(categories.filterNot { it.id == id }, entries)
         return null
     }
@@ -206,14 +205,14 @@ class VaultManager(private val file: File) {
     /** Moves several names to another category with a single save. */
     fun moveEntries(ids: Set<String>, categoryId: String) {
         if (ids.isEmpty()) return
-        require(categories.any { it.id == categoryId }) { "Unknown category." }
+        require(categories.any { it.id == categoryId }) { "Unknown group." }
         commit(categories, BulkEdit.move(entries, ids, categoryId, System.currentTimeMillis()))
     }
 
     // ---- Backup export / import ------------------------------------------------------------
 
     /**
-     * The encrypted vault file, byte for byte. Nothing here is readable without the key,
+     * The encrypted vault file, byte for byte. Nothing here is readable without the master key,
      * so it is safe to hand to Google Drive or any other storage.
      */
     fun backupBytes(): ByteArray = file.readBytes()
@@ -227,13 +226,13 @@ class VaultManager(private val file: File) {
         }
 
     /**
-     * Opens a backup with the key it was made with (which can differ from the current
+     * Opens a backup with the master key it was made with (which can differ from the current
      * one) and merges it into the open vault. Nothing existing is overwritten or removed.
-     * Returns null if the key is wrong.
+     * Returns null if the master key is wrong.
      */
-    suspend fun importBackup(backup: StoredVault, mkey: CharArray): ImportSummary? {
+    suspend fun importBackup(backup: StoredVault, master: CharArray): ImportSummary? {
         val incoming: VaultData = try {
-            val key = withContext(Dispatchers.Default) { Crypto.deriveKey(mkey, backup.salt, backup.iter) }
+            val key = withContext(Dispatchers.Default) { Crypto.deriveKey(master, backup.salt, backup.iter) }
             try {
                 VaultJson.decode(Crypto.open(key, backup.nonce, backup.data))
             } finally {
@@ -242,7 +241,7 @@ class VaultManager(private val file: File) {
         } catch (e: Exception) {
             return null
         } finally {
-            mkey.fill('\u0000')
+            master.fill('\u0000')
         }
         return merge(incoming)
     }

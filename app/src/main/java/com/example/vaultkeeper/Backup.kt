@@ -75,12 +75,12 @@ private fun readUri(activity: MainActivity, uri: Uri): ByteArray? {
     }
 }
 
-private fun namesText(n: Int) = "$n ${if (n == 1) "name" else "names"}"
+private fun entriesText(n: Int) = "$n ${if (n == 1) "entry" else "entries"}"
 
 private fun summaryText(s: VaultManager.ImportSummary, skippedReason: String): String {
-    val sb = StringBuilder("Imported ${namesText(s.added)}.")
+    val sb = StringBuilder("Imported ${entriesText(s.added)}.")
     if (s.newCategories > 0) {
-        sb.append(" Created ${s.newCategories} new ${if (s.newCategories == 1) "category" else "categories"}.")
+        sb.append(" Created ${s.newCategories} new ${if (s.newCategories == 1) "group" else "groups"}.")
     }
     if (s.skipped > 0) sb.append(" Skipped ${s.skipped} $skippedReason.")
     return sb.toString()
@@ -121,7 +121,7 @@ fun BackupFlow(manager: VaultManager, activity: MainActivity) {
                             ?: throw IOException("Cannot open the file.")
                         out.use { it.write(bytes) }
                     }
-                    "Backup saved. It is encrypted with AES-256 and can only be opened with your key " +
+                    "Backup saved. It is encrypted with AES-256 and can only be opened with your master key " +
                         "(the one you use now). Restore it with \"Import encrypted backup\"."
                 } catch (e: Exception) {
                     "Could not save the backup. Please try again."
@@ -158,7 +158,7 @@ fun BackupFlow(manager: VaultManager, activity: MainActivity) {
                     val result = Csv.parse(String(bytes, Charsets.UTF_8))
                     if (result.rows.isEmpty()) {
                         message = "No entries found. Each line should look like:\n" +
-                            "name, login name, password, key:value, key:value, notes"
+                            "entry, login name, password, key:value, key:value, notes"
                     } else if (manager.status != VaultManager.Status.Unlocked) {
                         message = "Pilatus locked while the file picker was open. Unlock it and try again."
                     } else {
@@ -267,14 +267,14 @@ private fun BackupKeyDialog(
         text = {
             Column {
                 Text(
-                    "Enter the key this backup was made with. It can differ from your current one. " +
-                        "Names already in this vault are kept, and nothing is overwritten.",
+                    "Enter the master key this backup was made with. It can differ from your current one. " +
+                        "Entries already in this vault are kept, and nothing is overwritten.",
                 )
                 Spacer(Modifier.height(12.dp))
                 OutlinedTextField(
                     value = text,
                     onValueChange = { text = it },
-                    label = { Text("Backup's key") },
+                    label = { Text("Backup's master key") },
                     singleLine = true,
                     enabled = !busy,
                     visualTransformation = PasswordVisualTransformation(),
@@ -283,7 +283,7 @@ private fun BackupKeyDialog(
                 )
                 if (wrong) {
                     Spacer(Modifier.height(8.dp))
-                    Text("Incorrect key for this backup.", color = Palette.danger)
+                    Text("Incorrect master key for this backup.", color = Palette.danger)
                 }
             }
         },
@@ -334,7 +334,7 @@ private fun CsvImportDialog(
                 if (parsed.skippedNoName > 0) {
                     Text(
                         "${parsed.skippedNoName} ${if (parsed.skippedNoName == 1) "line was" else "lines were"} " +
-                            "ignored because there is no name.",
+                            "ignored because there is no entry.",
                         color = Palette.muted,
                     )
                 }
@@ -345,7 +345,7 @@ private fun CsvImportDialog(
                     color = Palette.danger,
                 )
                 Spacer(Modifier.height(16.dp))
-                Text("Import into which category?", fontWeight = FontWeight.SemiBold)
+                Text("Import into which group?", fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(8.dp))
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -376,7 +376,7 @@ private fun CsvImportDialog(
                     categoryId?.let { id ->
                         try {
                             val summary = manager.importCsv(parsed.rows, id)
-                            onFinished(summaryText(summary, "already there (same name and login name)"))
+                            onFinished(summaryText(summary, "already there (same entry and login name)"))
                         } catch (e: Exception) {
                             onFinished("Could not import the CSV file. Make sure Pilatus is unlocked and try again.")
                         }

@@ -15,14 +15,14 @@ No installation is needed. If the "cryptography" package happens to be installed
 
 CSV layout (what the app expects):
 
-    name, login name, password, key:value, key:value, ..., notes
+    entry, login name, password, key:value, key:value, ..., notes
 
 THE CSV CONTAINS YOUR PASSWORDS IN PLAIN TEXT. Delete it (and empty the recycle bin) once you
 have imported it.
 
 Things to know:
-  * The CSV has no category column. The app asks which category to import into. Use
-    --per-category to write one CSV per category so each can be imported into the right place.
+  * The CSV has no group column. The app asks which group to import into. Use
+    --per-category to write one CSV per group so each can be imported into the right place.
   * A ':' inside a note's key would be mistaken for the key/value separator, so it is replaced
     by '-' (the script tells you when this happens). A ':' inside a value is fine.
   * The app trims spaces at the start and end of every cell when it imports.
@@ -288,7 +288,7 @@ def write_csv(path, rows, force):
 
 def safe_filename(text):
     cleaned = re.sub(r'[\\/:*?"<>|\x00-\x1f]+', "_", text).strip(" .")
-    return cleaned or "category"
+    return cleaned or "group"
 
 
 # --------------------------------------------------------------------------------------------
@@ -308,7 +308,7 @@ def main(argv=None):
     ap.add_argument("backup", nargs="?", help="the exported .vkbackup file")
     ap.add_argument("-o", "--output", help="CSV file to write (default: next to the backup)")
     ap.add_argument("--per-category", action="store_true",
-                    help="write one CSV per category into a folder, so each imports into the right category")
+                    help="write one CSV per group into a folder, so each imports into the right group")
     ap.add_argument("--force", action="store_true", help="overwrite existing output")
     args = ap.parse_args(argv)
 
@@ -350,7 +350,7 @@ def main(argv=None):
                 raise BackupError("Could not create folder %s: %s" % (folder, e.strerror))
             groups = {}
             for e in entries:
-                cat = categories.get(e.get("categoryId"), {}).get("name") or "Uncategorised"
+                cat = categories.get(e.get("categoryId"), {}).get("name") or "Ungrouped"
                 groups.setdefault(cat, []).append(e)
             for cat, items in groups.items():
                 out = os.path.join(folder, safe_filename(cat) + ".csv")
@@ -369,7 +369,7 @@ def main(argv=None):
 
     print()
     for out, count in written:
-        print("Wrote %d %s to %s" % (count, "name" if count == 1 else "names", out))
+        print("Wrote %d %s to %s" % (count, "entry" if count == 1 else "entries", out))
     if changed:
         print("Note: a ':' in a note's key was replaced by '-' for: " + ", ".join(sorted(changed)))
     print()
